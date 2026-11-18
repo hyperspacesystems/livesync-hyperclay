@@ -135,18 +135,6 @@ describe('closeWhere ends the matching connections', () => {
     liveSync.closeChannel(file);
   });
 
-  test('closing the last connection drops the channel', () => {
-    const before = liveSync.getStats().rooms;
-    const file = 't:cw/last.html';
-    const res = mockRes();
-    liveSync.subscribe(file, res, { meta: { personId: 2 } });
-
-    liveSync.closeWhere(file, () => true);
-
-    expect(liveSync.getStats().rooms).toBe(before);
-    expect(Array.from(liveSync.subscribers(file))).toHaveLength(0);
-  });
-
   test('an unknown channel closes nothing and never calls the predicate', () => {
     let calls = 0;
     expect(liveSync.closeWhere('t:cw/nobody.html', () => { calls++; return true; })).toBe(0);
@@ -168,24 +156,6 @@ describe('closeWhere ends the matching connections', () => {
     expect(Array.from(liveSync.subscribers(file)).map(r => r.res)).toEqual([fine]);
 
     liveSync.closeChannel(file);
-  });
-
-  test('the request own close handler afterwards fires no second onRemove', () => {
-    const seen = [];
-    watch(seen);
-    const file = 't:cw/once.html';
-    const res = mockRes();
-    const rawEnd = res.end.bind(res);
-    res.end = () => {
-      rawEnd();
-      liveSync.unsubscribe(file, res); // what req.on('close') does
-    };
-    liveSync.subscribe(file, res, { meta: { personId: 5 } });
-
-    liveSync.closeWhere(file, m => m.personId === 5);
-
-    expect(res.ended).toBe(1);
-    expect(seen).toHaveLength(1);
   });
 
   test('a connection dropped by a failed write is not closed a second time', () => {

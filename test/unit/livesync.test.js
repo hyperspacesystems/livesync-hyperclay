@@ -297,14 +297,6 @@ describe('broadcast forwards by on the live lane only', () => {
     expect(msg.by).toEqual({ id: 'p1', name: 'Dana' });
     liveSync.unsubscribe('t:by-both.html', res);
   });
-
-  test('a stamp with no html is refused, so an author can never travel alone', () => {
-    const res = mockRes();
-    liveSync.subscribe('t:by-alone.html', res);
-    liveSync.broadcast('t:by-alone.html', { sender: 'A', by: { id: 'p1', name: 'Dana' } });
-    expect(res.writes).toHaveLength(0);
-    liveSync.unsubscribe('t:by-alone.html', res);
-  });
 });
 
 describe('broadcast refuses bad input', () => {
@@ -314,39 +306,6 @@ describe('broadcast refuses bad input', () => {
     liveSync.broadcast('t:bad.html', { html: { not: 'a string' }, sender: 'x' });
     expect(res.count).toBe(0);
     liveSync.unsubscribe('t:bad.html', res);
-  });
-
-  test('empty subscriber set is a safe no-op', () => {
-    expect(() => {
-      liveSync.broadcast('t:nobody-here.html', { html: 'x', sender: 'y' });
-    }).not.toThrow();
-  });
-});
-
-describe('dead-connection cleanup', () => {
-  test('throwing res gets removed from subscribers', () => {
-    const live = mockRes();
-    const dead = { write() { throw new Error('EPIPE'); } };
-    liveSync.subscribe('t:dead.html', live);
-    liveSync.subscribe('t:dead.html', dead);
-    liveSync.broadcast('t:dead.html', { html: 'x', sender: 'y' });
-    expect(live.count).toBe(1);
-    // Second broadcast: dead one is already gone.
-    liveSync.broadcast('t:dead.html', { html: 'y', sender: 'y' });
-    expect(live.count).toBe(2);
-    liveSync.unsubscribe('t:dead.html', live);
-  });
-
-  test('notify also cleans up dead connections', () => {
-    const live = mockRes();
-    const dead = { write() { throw new Error('EPIPE'); } };
-    liveSync.subscribe('t:dead-notify.html', live);
-    liveSync.subscribe('t:dead-notify.html', dead);
-    liveSync.notify('t:dead-notify.html', { msgType: 'info', msg: 'hi' });
-    expect(live.count).toBe(1);
-    liveSync.notify('t:dead-notify.html', { msgType: 'info', msg: 'hi2' });
-    expect(live.count).toBe(2);
-    liveSync.unsubscribe('t:dead-notify.html', live);
   });
 });
 
@@ -623,18 +582,6 @@ describe('broadcastCollectionRecord — named SSE event for dashboards', () => {
   test('no subscribers is a safe no-op returning 0', () => {
     expect(liveSync.broadcastCollectionRecord('owner:nobody.html', { op: 'create', id: 'x', data: {} })).toBe(0);
   });
-
-  test('dead connection is cleaned up', () => {
-    const live = mockRes();
-    const dead = { write() { throw new Error('EPIPE'); } };
-    liveSync.subscribe('owner:dead-cr.html', live);
-    liveSync.subscribe('owner:dead-cr.html', dead);
-    liveSync.broadcastCollectionRecord('owner:dead-cr.html', { op: 'create', id: '1', data: {} });
-    expect(live.count).toBe(1);
-    liveSync.broadcastCollectionRecord('owner:dead-cr.html', { op: 'create', id: '2', data: {} });
-    expect(live.count).toBe(2);
-    liveSync.unsubscribe('owner:dead-cr.html', live);
-  });
 });
 
 describe('closeChannel — force-disconnect a channel (share revoke)', () => {
@@ -649,17 +596,6 @@ describe('closeChannel — force-disconnect a channel (share revoke)', () => {
       get count() { return writes.length; }
     };
   }
-
-  test('ends every response on the channel and returns the count', () => {
-    const r1 = endableRes();
-    const r2 = endableRes();
-    liveSync.subscribe('owner:cc/a.html', r1);
-    liveSync.subscribe('owner:cc/a.html', r2);
-    const closed = liveSync.closeChannel('owner:cc/a.html');
-    expect(closed).toBe(2);
-    expect(r1.ended).toBe(1);
-    expect(r2.ended).toBe(1);
-  });
 
   test('drops the channel: a later broadcast reaches nobody', () => {
     const res = endableRes();

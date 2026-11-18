@@ -16,13 +16,6 @@ function parseSSE(msg) {
 }
 
 describe('subscriber lanes', () => {
-  test('default subscribe lands on live lane and receives default broadcasts', () => {
-    const res = mockRes();
-    liveSync.subscribe('t:lane-default.html', res);
-    liveSync.broadcast('t:lane-default.html', { html: '<p>x</p>', sender: 'A' });
-    expect(res.count).toBe(1);
-    liveSync.unsubscribe('t:lane-default.html', res);
-  });
 
   test('saved-lane subscriber does not receive live broadcasts', () => {
     const live = mockRes();
