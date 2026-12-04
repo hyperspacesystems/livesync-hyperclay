@@ -127,3 +127,53 @@ describe('subscriber lanes', () => {
     expect(savedClosed).toBe(true);
   });
 });
+
+describe('only: choosing which connections get a frame', () => {
+  test('notify and broadcast skip a connection the predicate refuses', () => {
+    const spec = mockRes();
+    const legacy = mockRes();
+    liveSync.subscribe('t:only.html', spec, { meta: { wire: 'spec' } });
+    liveSync.subscribe('t:only.html', legacy, { meta: { wire: 'legacy' } });
+    const isSpec = ({ meta }) => meta?.wire === 'spec';
+
+    liveSync.notify('t:only.html', { msgType: 'warning', msg: 'x changed on disk outside this tab' }, { only: isSpec });
+    liveSync.broadcast('t:only.html', { html: '<p>legacy</p>', sender: 's' }, { only: (info) => !isSpec(info) });
+
+    expect(spec.writes.map(parseSSE)).toEqual([expect.objectContaining({ type: 'notification' })]);
+    expect(legacy.writes.map(parseSSE)).toEqual([expect.objectContaining({ html: '<p>legacy</p>' })]);
+
+    liveSync.unsubscribe('t:only.html', spec);
+    liveSync.unsubscribe('t:only.html', legacy);
+  });
+
+  test('the predicate sees each connection lane and meta, and only after the lane filter', () => {
+    const live = mockRes();
+    const saved = mockRes();
+    liveSync.subscribe('t:only-lane.html', live, { meta: { who: 'a' } });
+    liveSync.subscribe('t:only-lane.html', saved, { lane: 'saved', meta: { who: 'b' } });
+    const seen = [];
+
+    liveSync.notify('t:only-lane.html', { msgType: 'info', msg: 'm' }, { only: (info) => { seen.push(info); return true; } });
+
+    expect(seen).toEqual([{ lane: 'live', meta: { who: 'a' } }]);
+    expect(live.count).toBe(1);
+    expect(saved.count).toBe(0);
+
+    liveSync.unsubscribe('t:only-lane.html', live);
+    liveSync.unsubscribe('t:only-lane.html', saved);
+  });
+
+  test('notify puts seq in the payload only when asked', () => {
+    const res = mockRes();
+    liveSync.subscribe('t:notify-seq.html', res);
+
+    liveSync.notify('t:notify-seq.html', { msgType: 'info', msg: 'plain' });
+    liveSync.notify('t:notify-seq.html', { msgType: 'warning', msg: 'ordered' }, { seq: true });
+
+    const [plain, ordered] = res.writes.map(parseSSE);
+    expect(plain).not.toHaveProperty('seq');
+    expect(typeof ordered.seq).toBe('number');
+
+    liveSync.unsubscribe('t:notify-seq.html', res);
+  });
+});

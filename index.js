@@ -137,13 +137,18 @@ function tapFrame(file, lane, seq, message) {
  *   through _remove like every other teardown. User-level channels pass none and
  *   drop theirs from the Set directly. Passed in rather than recovered by
  *   scanning `clients`: the caller already holds the key.
+ * @param {Function|null} [options.only=null] - optional `({ lane, meta }) => boolean`
+ *   asked about each connection on the lane; one it answers false for is
+ *   skipped. `meta` is what the caller handed subscribe(); the library still
+ *   never reads it, the caller's own predicate does.
  */
-function writeToAll(subscribers, message, label, { lane = 'live', file = null } = {}) {
+function writeToAll(subscribers, message, label, { lane = 'live', file = null, only = null } = {}) {
   if (!subscribers?.size) return 0;
   const dead = [];
   let sent = 0;
   for (const res of subscribers) {
     if (lane !== 'all' && laneOf(res) !== lane) continue;
+    if (only && !only({ lane: laneOf(res), meta: subscriberMeta.get(res) })) continue;
     try {
       res.write(message);
       sent++;
@@ -311,8 +316,10 @@ const liveSync = {
    *   'saved' and 'all' reach viewers, so only a whole document that is safe for
    *   anyone who can view the page may go there — on-disk HTML from the save
    *   seams, or an owner's {document} relay. Never [no-save] runtime content.
+   * @param {Function} [options.only] - Optional `({ lane, meta }) => boolean`;
+   *   only connections it accepts receive the frame (see writeToAll).
    */
-  broadcast(file, { html, sender, identityMap, etag, by }, { lane = 'live' } = {}) {
+  broadcast(file, { html, sender, identityMap, etag, by }, { lane = 'live', only = null } = {}) {
     const subscribers = clients.get(file);
     console.log(`[LiveSync] Broadcasting to "${file}" (lane=${lane}): ${subscribers?.size || 0} subscriber(s), sender=${sender}`);
 
@@ -352,7 +359,7 @@ const liveSync = {
     if (!subscribers?.size) return;
 
     const total = subscribers.size;
-    const sent = writeToAll(subscribers, message, `broadcast ${file}`, { lane, file });
+    const sent = writeToAll(subscribers, message, `broadcast ${file}`, { lane, file, only });
     console.log(`[LiveSync] Sent to ${sent}/${total} subscribers`);
   },
 
@@ -582,8 +589,13 @@ const liveSync = {
    * @param {'live'|'saved'|'all'} [options.lane='live'] - Notifications are
    *   owner/edit-facing (data-loss chip, reload toasts), so they stay on the
    *   live lane unless a caller explicitly widens them.
+   * @param {Function} [options.only] - Optional `({ lane, meta }) => boolean`;
+   *   only connections it accepts receive the notification (see writeToAll).
+   * @param {boolean} [options.seq=false] - Also put the frame's sequence number
+   *   in the payload, for a receiver that orders notifications against content
+   *   frames (an external-change notice). Off by default: see below.
    */
-  notify(file, { msgType, msg, action, data }, { lane = 'live' } = {}) {
+  notify(file, { msgType, msg, action, data }, { lane = 'live', only = null, seq: withSeq = false } = {}) {
     const subscribers = clients.get(file);
     console.log(`[LiveSync] Notifying "${file}": ${subscribers?.size || 0} subscriber(s), msgType=${msgType}`);
 
@@ -600,16 +612,18 @@ const liveSync = {
       payload.data = data;
     }
 
-    // A notification gains no seq field: the id line carries it, and an old
-    // client that reads the payload still sees exactly today's object.
+    // A notification gains no seq field unless the caller asks: the id line
+    // carries it, and an old client that reads the payload still sees exactly
+    // today's object.
     const seq = nextSeq();
+    if (withSeq) payload.seq = seq;
     const message = withId(seq, `data: ${JSON.stringify(payload)}\n\n`);
     tapFrame(file, lane, seq, message);
 
     if (!subscribers?.size) return;
 
     const total = subscribers.size;
-    const sent = writeToAll(subscribers, message, `notify ${file}`, { lane, file });
+    const sent = writeToAll(subscribers, message, `notify ${file}`, { lane, file, only });
     console.log(`[LiveSync] Notification sent to ${sent}/${total} subscribers`);
   },
 
