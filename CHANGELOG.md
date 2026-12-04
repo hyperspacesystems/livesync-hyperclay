@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.19.0] - 2026-12-03
+
+### Added
+- `broadcast` and `notify` accept an `only({ lane, meta })` predicate that picks
+  which connections on the lane receive the frame. Without it, nothing changes.
+- `notify` accepts `seq: true`, which also puts the frame's sequence number in
+  the payload. Without it, the payload is unchanged.
+
+
+
 ## [0.18.0] - 2026-10-14
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "livesync-hyperclay",
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Stateless utility for managing SSE client connections - subscribe/unsubscribe/broadcast",
   "main": "index.js",
   "scripts": {
